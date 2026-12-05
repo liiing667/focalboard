@@ -5,7 +5,7 @@ import {DateUtils} from 'react-day-picker'
 import {DateProperty} from './properties/date/date'
 
 import {IPropertyTemplate} from './blocks/board'
-import {Card} from './blocks/card'
+import {Card, createCard} from './blocks/card'
 import {FilterClause} from './blocks/filterClause'
 import {FilterGroup, isAFilterGroupInstance} from './blocks/filterGroup'
 import {Utils} from './utils'
@@ -226,11 +226,29 @@ class CardFilter {
     }
 
     static propertiesThatMeetFilterGroup(filterGroup: FilterGroup | undefined, templates: readonly IPropertyTemplate[]): Record<string, string> {
-        // TODO: Handle filter groups
         if (!filterGroup) {
             return {}
         }
 
+        // Keep the exact legacy behavior for flat filters: nested groups are
+        // the only case where the clauses need to be interpreted recursively.
+        if (!filterGroup.filters.some((filter) => isAFilterGroupInstance(filter))) {
+            return this.propertiesThatMeetFlatFilterGroup(filterGroup, templates)
+        }
+
+        const candidates = this.propertiesCandidatesForFilterGroup(filterGroup, templates)
+        if (candidates.length < 1) {
+            return {}
+        }
+
+        // Prefer a set of defaults that actually makes the new card visible.
+        // This also keeps properties already required by an outer `and` group
+        // from being overwritten by an incompatible nested `or` branch.
+        const matching = candidates.find((properties) => this.isFilterGroupMetWithProperties(filterGroup, templates, properties))
+        return matching || candidates[0]
+    }
+
+    private static propertiesThatMeetFlatFilterGroup(filterGroup: FilterGroup, templates: readonly IPropertyTemplate[]): Record<string, string> {
         const filters = filterGroup.filters.filter((o) => !isAFilterGroupInstance(o))
         if (filters.length < 1) {
             return {}
@@ -255,6 +273,65 @@ class CardFilter {
             }
         })
         return result
+    }
+
+    private static propertiesForFilterClause(filterClause: FilterClause, templates: readonly IPropertyTemplate[]): Record<string, string> {
+        const property = this.propertyThatMeetsFilterClause(filterClause, templates)
+        if (property.value) {
+            return {[property.id]: property.value}
+        }
+        return {}
+    }
+
+    private static propertiesCandidatesForFilterGroup(
+        filterGroup: FilterGroup,
+        templates: readonly IPropertyTemplate[],
+        depth = 0,
+    ): Array<Record<string, string>> {
+        // Guard against malformed, cyclic filter data.
+        if (depth > 20) {
+            return [{}]
+        }
+
+        if (filterGroup.filters.length < 1) {
+            return [{}]
+        }
+
+        const childCandidates = filterGroup.filters.map((filter) => {
+            if (isAFilterGroupInstance(filter)) {
+                return this.propertiesCandidatesForFilterGroup(filter, templates, depth + 1)
+            }
+            return [this.propertiesForFilterClause(filter, templates)]
+        })
+
+        if (filterGroup.operation === 'or') {
+            // An `or` is satisfied by any branch, so all branches are valid
+            // candidates in their original order.
+            return childCandidates.flat()
+        }
+
+        Utils.assert(filterGroup.operation === 'and')
+        let candidates: Array<Record<string, string>> = [{}]
+        for (const child of childCandidates) {
+            const merged: Array<Record<string, string>> = []
+            for (const base of candidates) {
+                for (const properties of child) {
+                    merged.push({...base, ...properties})
+                }
+            }
+            candidates = merged
+        }
+        return candidates
+    }
+
+    private static isFilterGroupMetWithProperties(
+        filterGroup: FilterGroup,
+        templates: readonly IPropertyTemplate[],
+        properties: Record<string, string>,
+    ): boolean {
+        const card = createCard()
+        card.fields.properties = properties
+        return this.isFilterGroupMet(filterGroup, templates, card)
     }
 
     static propertyThatMeetsFilterClause(filterClause: FilterClause, templates: readonly IPropertyTemplate[]): { id: string, value?: string } {

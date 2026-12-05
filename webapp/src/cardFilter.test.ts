@@ -687,6 +687,187 @@ describe('src/cardFilter', () => {
             expect(result).toBeDefined()
             expect(result.propertyId).toEqual(filterClauseIncludes.values[0])
         })
+
+        test('should return properties for a nested or group under an and group', () => {
+            const priorityTemplate: IPropertyTemplate = {
+                id: 'priority',
+                name: 'Priority',
+                type: 'select',
+                options: [
+                    {id: 'high', value: 'High', color: 'propColorRed'},
+                    {id: 'low', value: 'Low', color: 'propColorDefault'},
+                ],
+            }
+            const statusTemplate: IPropertyTemplate = {
+                id: 'status',
+                name: 'Status',
+                type: 'select',
+                options: [{id: 'done', value: 'Done', color: 'propColorGreen'}],
+            }
+
+            const nestedOrGroup = createFilterGroup({
+                operation: 'or',
+                filters: [
+                    createFilterClause({propertyId: 'priority', condition: 'includes', values: ['high']}),
+                    createFilterClause({propertyId: 'status', condition: 'includes', values: ['done']}),
+                ],
+            })
+            const filterGroup = createFilterGroup({
+                operation: 'and',
+                filters: [nestedOrGroup],
+            })
+
+            const result = CardFilter.propertiesThatMeetFilterGroup(filterGroup, [priorityTemplate, statusTemplate])
+            expect(result).toEqual({priority: 'high'})
+        })
+
+        test('should keep outer and constraints when choosing a nested or branch', () => {
+            const priorityTemplate: IPropertyTemplate = {
+                id: 'priority',
+                name: 'Priority',
+                type: 'select',
+                options: [
+                    {id: 'high', value: 'High', color: 'propColorRed'},
+                    {id: 'low', value: 'Low', color: 'propColorDefault'},
+                ],
+            }
+            const statusTemplate: IPropertyTemplate = {
+                id: 'status',
+                name: 'Status',
+                type: 'select',
+                options: [{id: 'done', value: 'Done', color: 'propColorGreen'}],
+            }
+
+            const filterGroup = createFilterGroup({
+                operation: 'and',
+                filters: [
+                    createFilterClause({propertyId: 'priority', condition: 'includes', values: ['high']}),
+                    createFilterGroup({
+                        operation: 'or',
+                        filters: [
+                            createFilterClause({propertyId: 'priority', condition: 'includes', values: ['low']}),
+                            createFilterClause({propertyId: 'status', condition: 'includes', values: ['done']}),
+                        ],
+                    }),
+                ],
+            })
+
+            const result = CardFilter.propertiesThatMeetFilterGroup(filterGroup, [priorityTemplate, statusTemplate])
+            expect(result).toEqual({priority: 'high', status: 'done'})
+        })
+
+        test('should return properties for a nested and group under an or group', () => {
+            const priorityTemplate: IPropertyTemplate = {
+                id: 'priority',
+                name: 'Priority',
+                type: 'select',
+                options: [
+                    {id: 'high', value: 'High', color: 'propColorRed'},
+                    {id: 'low', value: 'Low', color: 'propColorDefault'},
+                ],
+            }
+            const statusTemplate: IPropertyTemplate = {
+                id: 'status',
+                name: 'Status',
+                type: 'select',
+                options: [{id: 'done', value: 'Done', color: 'propColorGreen'}],
+            }
+
+            const nestedAndGroup = createFilterGroup({
+                operation: 'and',
+                filters: [
+                    createFilterClause({propertyId: 'priority', condition: 'includes', values: ['high']}),
+                    createFilterClause({propertyId: 'status', condition: 'includes', values: ['done']}),
+                ],
+            })
+            const filterGroup = createFilterGroup({
+                operation: 'or',
+                filters: [nestedAndGroup],
+            })
+
+            const result = CardFilter.propertiesThatMeetFilterGroup(filterGroup, [priorityTemplate, statusTemplate])
+            expect(result).toEqual({priority: 'high', status: 'done'})
+        })
+
+        test('should return properties for nested groups at any depth', () => {
+            const priorityTemplate: IPropertyTemplate = {
+                id: 'priority',
+                name: 'Priority',
+                type: 'select',
+                options: [
+                    {id: 'high', value: 'High', color: 'propColorRed'},
+                    {id: 'low', value: 'Low', color: 'propColorDefault'},
+                ],
+            }
+            const statusTemplate: IPropertyTemplate = {
+                id: 'status',
+                name: 'Status',
+                type: 'select',
+                options: [{id: 'done', value: 'Done', color: 'propColorGreen'}],
+            }
+
+            const filterGroup = createFilterGroup({
+                operation: 'and',
+                filters: [
+                    createFilterGroup({
+                        operation: 'or',
+                        filters: [
+                            createFilterGroup({
+                                operation: 'and',
+                                filters: [
+                                    createFilterClause({propertyId: 'priority', condition: 'includes', values: ['high']}),
+                                    createFilterClause({propertyId: 'status', condition: 'includes', values: ['done']}),
+                                ],
+                            }),
+                            createFilterClause({propertyId: 'priority', condition: 'includes', values: ['low']}),
+                        ],
+                    }),
+                ],
+            })
+
+            const result = CardFilter.propertiesThatMeetFilterGroup(filterGroup, [priorityTemplate, statusTemplate])
+            expect(result).toEqual({priority: 'high', status: 'done'})
+        })
+
+        test('should make a newly created card visible with nested filter defaults', () => {
+            const priorityTemplate: IPropertyTemplate = {
+                id: 'priority',
+                name: 'Priority',
+                type: 'select',
+                options: [
+                    {id: 'high', value: 'High', color: 'propColorRed'},
+                    {id: 'low', value: 'Low', color: 'propColorDefault'},
+                ],
+            }
+            const statusTemplate: IPropertyTemplate = {
+                id: 'status',
+                name: 'Status',
+                type: 'select',
+                options: [{id: 'done', value: 'Done', color: 'propColorGreen'}],
+            }
+
+            const filterGroup = createFilterGroup({
+                operation: 'and',
+                filters: [
+                    createFilterGroup({
+                        operation: 'or',
+                        filters: [
+                            createFilterClause({propertyId: 'priority', condition: 'includes', values: ['high']}),
+                            createFilterClause({propertyId: 'status', condition: 'includes', values: ['done']}),
+                        ],
+                    }),
+                ],
+            })
+            const templates = [priorityTemplate, statusTemplate]
+            const properties = CardFilter.propertiesThatMeetFilterGroup(filterGroup, templates)
+
+            const newCard = TestBlockFactory.createCard(board)
+            newCard.fields.properties = properties
+            const visibleCards = CardFilter.applyFilterGroup(filterGroup, templates, [newCard])
+
+            expect(visibleCards).toEqual([newCard])
+            expect(newCard.fields.properties.priority).toEqual('high')
+        })
     })
     describe('verify applyFilterGroup method', () => {
         test('should return array with card1', () => {
