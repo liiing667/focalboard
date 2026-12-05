@@ -1,0 +1,42 @@
+{
+  "source": "legacy-calendar",
+  "page": 1,
+  "pageSize": 4,
+  "totalPages": 3,
+  "nextCursor": "page-002.json",
+  "sourceTimeZone": "UTC",
+  "events": [
+    {
+      "uid": "cal-evt-001",
+      "title": "洛杉矶跨月傍晚客户评审",
+      "start": "2026-11-30T17:30:00-08:00",
+      "end": "2026-11-30T18:30:00-08:00",
+      "location": "Los Angeles HQ",
+      "description": "源时区仍在 11 月 30 日傍晚；账号时区 Asia/Shanghai 已进入 12 月 1 日上午。"
+    },
+    {
+      "uid": "cal-evt-002",
+      "title": "东京凌晨跨日站会",
+      "start": "2026-12-01T00:30:00+09:00",
+      "end": "2026-12-01T01:00:00+09:00",
+      "location": "Tokyo",
+      "description": "源时区是 12 月 1 日凌晨；账号时区上海仍是 11 月 30 日深夜。"
+    },
+    {
+      "uid": "cal-evt-003",
+      "title": "柏林深夜发布窗口",
+      "start": "2026-12-01T23:30:00+01:00",
+      "end": "2026-12-02T00:30:00+01:00",
+      "location": "Berlin",
+      "description": "柏林 12 月 1 日深夜对应上海 12 月 2 日清晨。"
+    },
+    {
+      "uid": "cal-evt-004",
+      "title": "上海午间产品例会",
+      "start": "2026-12-01T12:00:00+08:00",
+      "end": "2026-12-01T13:00:00+08:00",
+      "location": "Shanghai",
+      "description": "账号时区本地正午，日期应为 2026-12-01。"
+    }
+  ]
+}

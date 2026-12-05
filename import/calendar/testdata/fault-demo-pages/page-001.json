@@ -1,0 +1,22 @@
+{
+  "source": "fault-demo-calendar",
+  "page": 1,
+  "pageSize": 10,
+  "totalPages": 1,
+  "nextCursor": null,
+  "sourceTimeZone": "UTC",
+  "events": [
+    {
+      "uid": "fault-evt-001",
+      "title": "故障恢复演示事件一",
+      "start": "2026-12-10T09:00:00+08:00",
+      "location": "Shanghai"
+    },
+    {
+      "uid": "fault-evt-002",
+      "title": "故障恢复演示事件二",
+      "start": "2026-12-11T10:30:00+08:00",
+      "location": "Shanghai"
+    }
+  ]
+}

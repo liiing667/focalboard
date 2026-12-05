@@ -1,0 +1,42 @@
+{
+  "source": "legacy-calendar",
+  "page": 3,
+  "pageSize": 4,
+  "totalPages": 3,
+  "nextCursor": null,
+  "sourceTimeZone": "UTC",
+  "events": [
+    {
+      "uid": "cal-evt-009",
+      "title": "东京新年首日凌晨仪式",
+      "start": "2027-01-01T00:15:00+09:00",
+      "end": "2027-01-01T01:00:00+09:00",
+      "location": "Tokyo",
+      "description": "东京 2027-01-01 凌晨对应上海 2026-12-31 深夜，年度回跨。"
+    },
+    {
+      "uid": "cal-evt-010",
+      "title": "11月28日迁移归档",
+      "start": "2026-11-28T10:00:00+08:00",
+      "end": "2026-11-28T11:00:00+08:00",
+      "location": "Shanghai",
+      "description": "跨月批次的上月尾部事件。"
+    },
+    {
+      "uid": "cal-evt-011",
+      "title": "11月29日切换准备",
+      "start": "2026-11-29T14:00:00+08:00",
+      "end": "2026-11-29T15:30:00+08:00",
+      "location": "Shanghai",
+      "description": "日期应为 2026-11-29。"
+    },
+    {
+      "uid": "cal-evt-012",
+      "title": "12月4日迁移复盘",
+      "start": "2026-12-04T16:00:00+08:00",
+      "end": "2026-12-04T17:00:00+08:00",
+      "location": "Shanghai",
+      "description": "日期应为 2026-12-04。"
+    }
+  ]
+}

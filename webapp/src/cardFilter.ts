@@ -9,6 +9,7 @@ import {Card} from './blocks/card'
 import {FilterClause} from './blocks/filterClause'
 import {FilterGroup, isAFilterGroupInstance} from './blocks/filterGroup'
 import {Utils} from './utils'
+import {compareDayKeys, decodeDatePropertyValue, stampToDayKey} from './calendarDate'
 
 const halfDay = 12 * 60 * 60 * 1000
 
@@ -131,10 +132,18 @@ class CardFilter {
                     return false
                 }
 
-                if (dateValue.from && dateValue.to) {
-                    return dateValue.from <= numericFilter && dateValue.to >= numericFilter
+                // Date-only properties and date filters are compared on the
+                // account/runtime timezone civil day. Card anchors are stored
+                // as noon UTC while the filter picker uses a midnight stamp,
+                // so raw millisecond equality excluded every imported card
+                // that the calendar rendered on the selected day.
+                const cardDays = decodeDatePropertyValue(value as string)
+                const filterDayKey = stampToDayKey(numericFilter)
+                if (cardDays.fromKey && cardDays.toKey) {
+                    return compareDayKeys(filterDayKey, cardDays.fromKey) >= 0 &&
+                        compareDayKeys(filterDayKey, cardDays.toKey) <= 0
                 }
-                return dateValue.from === numericFilter
+                return cardDays.fromKey === filterDayKey
             }
             return filter.values[0]?.toLowerCase() === value
         }
@@ -190,7 +199,9 @@ class CardFilter {
                     return false
                 }
 
-                return dateValue.from ? dateValue.from < numericFilter : false
+                const cardDays = decodeDatePropertyValue(value as string)
+                const filterDayKey = stampToDayKey(numericFilter)
+                return cardDays.fromKey ? compareDayKeys(cardDays.fromKey, filterDayKey) < 0 : false
             }
             return false
         }
@@ -210,10 +221,10 @@ class CardFilter {
                     return false
                 }
 
-                if (dateValue.to) {
-                    return dateValue.to > numericFilter
-                }
-                return dateValue.from ? dateValue.from > numericFilter : false
+                const cardDays = decodeDatePropertyValue(value as string)
+                const filterDayKey = stampToDayKey(numericFilter)
+                const afterKey = cardDays.toKey || cardDays.fromKey
+                return afterKey ? compareDayKeys(afterKey, filterDayKey) > 0 : false
             }
             return false
         }

@@ -1,0 +1,42 @@
+{
+  "boardId": "board-cal-migration",
+  "boardName": "旧日历迁移看板（跨时区）",
+  "datePropertyId": "prop_due_date",
+  "datePropertyName": "日期",
+  "cards": [
+    {
+      "id": "card_manual_overlap_0001",
+      "type": "card",
+      "boardId": "board-cal-migration",
+      "title": "旧日历同步-手工改期事件（日期块已人工锁定）",
+      "fields": {
+        "properties": {
+          "prop_due_date": "{\"from\":1797336000000}"
+        },
+        "icon": "🔒",
+        "contentOrder": []
+      },
+      "externalKey": "legacy-calendar:cal-evt-manual-overlap",
+      "sourceUid": "cal-evt-manual-overlap",
+      "importBatchId": null,
+      "payloadChecksum": null,
+      "dateManual": true,
+      "dateManualAt": "2026-12-02T08:00:00.000Z",
+      "createAt": 1796090400000,
+      "updateAt": 1796198400000
+    },
+    {
+      "id": "card_undated_note_0001",
+      "type": "card",
+      "boardId": "board-cal-migration",
+      "title": "看板已有无日期备忘卡（筛选 isNotSet 应命中）",
+      "fields": {
+        "properties": {},
+        "icon": "📝",
+        "contentOrder": []
+      },
+      "createAt": 1796094000000,
+      "updateAt": 1796094000000
+    }
+  ]
+}

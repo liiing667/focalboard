@@ -1,0 +1,18 @@
+{
+  "name": "@focalboard/calendar-pagination-import",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Paginated legacy-calendar to Focalboard kanban importer with account-timezone normalization, whole-batch validation, atomic publish, idempotent retry and a failed-task recovery page.",
+  "type": "module",
+  "main": "src/importer.ts",
+  "scripts": {
+    "test": "node --test test/engine.test.ts",
+    "verify": "node scripts/verify-cross-month.ts",
+    "serve": "node src/server-cli.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "license": "AGPL-3.0-only"
+}

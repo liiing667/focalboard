@@ -54,7 +54,17 @@ function DateFilter(props: Props): JSX.Element {
 
     const onChange = useCallback((newValue) => {
         if (value !== newValue) {
-            const adjustedValue = newValue ? new Date(newValue.getTime() - timeZoneOffset(newValue.getTime())) : undefined
+            // Date-only stamps share the date property convention: the picked
+            // civil day is anchored at 12:00 UTC after the local->UTC offset
+            // adjustment (see calendarDate.ts). Encoding a midnight stamp
+            // here made CardFilter compare different anchors for the same day
+            // and the table view disagree with the calendar view.
+            let adjustedValue: Date | undefined
+            if (newValue) {
+                const noonValue = new Date(newValue.getTime())
+                noonValue.setHours(12, 0, 0, 0)
+                adjustedValue = new Date(noonValue.getTime() - timeZoneOffset(noonValue.getTime()))
+            }
             setValue(adjustedValue)
 
             const filterIndex = view.fields.filter.filters.indexOf(filter)
