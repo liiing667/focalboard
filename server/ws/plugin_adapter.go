@@ -272,11 +272,16 @@ func (pa *PluginAdapter) unsubscribeListenerFromBlocks(pac *PluginAdapterClient,
 
 func (pa *PluginAdapter) OnWebSocketConnect(webConnID, userID string) {
 	if existingPAC, ok := pa.GetListenerByWebConnID(webConnID); ok {
-		pa.logger.Debug("inactive connection found for webconn, reusing",
-			mlog.String("webConnID", webConnID),
-			mlog.String("userID", userID),
-		)
-		atomic.StoreInt64(&existingPAC.inactiveAt, 0)
+		if existingPAC.userID == userID {
+			pa.logger.Debug("inactive connection found for webconn, reusing",
+				mlog.String("webConnID", webConnID),
+				mlog.String("userID", userID),
+			)
+			atomic.StoreInt64(&existingPAC.inactiveAt, 0)
+			return
+		}
+
+		pa.rebindListenerIdentity(existingPAC, userID)
 		return
 	}
 
@@ -290,6 +295,31 @@ func (pa *PluginAdapter) OnWebSocketConnect(webConnID, userID string) {
 
 	pa.addListener(newPAC)
 	pa.removeExpiredForUserID(userID)
+}
+
+// rebindListenerIdentity handles a reused Mattermost WebSocket connection whose
+// authenticated account changed in the same tab. The old client is removed from
+// every subscription and user index before the same web connection is registered
+// under the new user. A normal reconnect with the same user takes the reuse
+// branch in OnWebSocketConnect and keeps its subscriptions.
+func (pa *PluginAdapter) rebindListenerIdentity(pac *PluginAdapterClient, userID string) {
+	previousUserID := pac.userID
+
+	// removeListener clears team/block subscriptions and the old user index
+	// entry and deletes the web connection from the main map. Re-adding the same
+	// client preserves the underlying Mattermost web connection while binding
+	// all adapter indexes to the new identity.
+	pa.removeListener(pac)
+
+	pac.userID = userID
+	atomic.StoreInt64(&pac.inactiveAt, 0)
+	pa.addListener(pac)
+
+	pa.logger.Info("Rebound reused plugin WebSocket connection to a new user",
+		mlog.String("webConnID", pac.webConnID),
+		mlog.String("previousUserID", previousUserID),
+		mlog.String("userID", userID),
+	)
 }
 
 func (pa *PluginAdapter) OnWebSocketDisconnect(webConnID, userID string) {

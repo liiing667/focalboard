@@ -587,8 +587,18 @@ class WSClient {
             return
         }
 
+        const tokenChanged = this.token !== token
         if (this.hasConn()) {
             this.sendAuthenticationCommand(token)
+
+            // A same-tab re-login reuses the native WebSocket. The server rebinds
+            // that connection to the new session identity and removes the previous
+            // account's subscriptions. Replay the currently registered teams after
+            // AUTH so the ordered messages re-establish the subscriptions without
+            // waiting for a team/route change. Repeated subscriptions are idempotent.
+            if (tokenChanged) {
+                this.subscribe()
+            }
         }
 
         this.token = token

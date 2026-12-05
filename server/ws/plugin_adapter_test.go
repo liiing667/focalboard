@@ -551,3 +551,60 @@ func TestParallelSubscriptionsOnMultipleConnections(t *testing.T) {
 
 	wg.Wait()
 }
+
+func TestPluginAdapterReusedConnectionRebindsAccountIdentity(t *testing.T) {
+	th := SetupTestHelper(t)
+
+	webConnID := mmModel.NewId()
+	userA := mmModel.NewId()
+	userB := mmModel.NewId()
+	teamOld := mmModel.NewId()
+	teamNew := mmModel.NewId()
+
+	th.pa.OnWebSocketConnect(webConnID, userA)
+	th.SubscribeWebConnToTeam(webConnID, userA, teamOld)
+
+	pac, ok := th.pa.GetListenerByWebConnID(webConnID)
+	require.True(t, ok)
+	require.Equal(t, userA, pac.userID)
+	require.Len(t, th.pa.listenersByUserID[userA], 1)
+	require.Len(t, th.pa.listenersByTeam[teamOld], 1)
+
+	// The tab disconnects once while still logged in as A. Plugin mode keeps
+	// the inactive client and subscriptions for a short reconnect window.
+	th.pa.OnWebSocketDisconnect(webConnID, userA)
+	require.False(t, pac.isActive())
+	require.Len(t, th.pa.listenersByUserID[userA], 1)
+	require.Len(t, th.pa.listenersByTeam[teamOld], 1)
+
+	// Re-login as B in the same tab reuses the same Mattermost web connection ID.
+	th.pa.OnWebSocketConnect(webConnID, userB)
+
+	require.Equal(t, userB, pac.userID)
+	require.True(t, pac.isActive())
+	require.Empty(t, th.pa.listenersByUserID[userA], "old user index entry was not removed")
+	require.Len(t, th.pa.listenersByUserID[userB], 1)
+	require.Same(t, pac, th.pa.listenersByUserID[userB][0])
+	require.Empty(t, th.pa.listenersByTeam[teamOld], "previous account team subscription was not cleaned")
+	require.Empty(t, pac.teams)
+
+	// The new account subscribes to its current team through the reused connection.
+	th.SubscribeWebConnToTeam(webConnID, userB, teamNew)
+	require.Len(t, th.pa.listenersByTeam[teamNew], 1)
+	require.Contains(t, pac.teams, teamNew)
+
+	// Disconnecting the switched connection marks it inactive but does not duplicate
+	// the user/team indexes.
+	th.pa.OnWebSocketDisconnect(webConnID, userB)
+	require.False(t, pac.isActive())
+	require.Len(t, th.pa.listenersByUserID[userB], 1)
+	require.Len(t, th.pa.listenersByTeam[teamNew], 1)
+
+	// An ordinary same-user reconnect reuses the client, preserves subscriptions,
+	// and must not append another listener or duplicate the index entry.
+	th.pa.OnWebSocketConnect(webConnID, userB)
+	require.True(t, pac.isActive())
+	require.Len(t, th.pa.listenersByUserID[userB], 1)
+	require.Len(t, th.pa.listenersByTeam[teamNew], 1)
+	require.Contains(t, pac.teams, teamNew)
+}

@@ -43,16 +43,17 @@ func (wss *websocketSession) isSubscribedToBlock(blockID string) bool {
 
 // Server is a WebSocket server.
 type Server struct {
-	upgrader         websocket.Upgrader
-	listeners        map[*websocketSession]bool
-	listenersByTeam  map[string][]*websocketSession
-	listenersByBlock map[string][]*websocketSession
-	mu               sync.RWMutex
-	auth             *auth.Auth
-	singleUserToken  string
-	isMattermostAuth bool
-	logger           mlog.LoggerIFace
-	store            Store
+	upgrader          websocket.Upgrader
+	listeners         map[*websocketSession]bool
+	listenersByUserID map[string][]*websocketSession
+	listenersByTeam   map[string][]*websocketSession
+	listenersByBlock  map[string][]*websocketSession
+	mu                sync.RWMutex
+	auth              auth.AuthInterface
+	singleUserToken   string
+	isMattermostAuth  bool
+	logger            mlog.LoggerIFace
+	store             Store
 }
 
 type websocketSession struct {
@@ -68,17 +69,18 @@ func (wss *websocketSession) isAuthenticated() bool {
 }
 
 // NewServer creates a new Server.
-func NewServer(auth *auth.Auth, singleUserToken string, isMattermostAuth bool, logger mlog.LoggerIFace, store Store) *Server {
+func NewServer(authService auth.AuthInterface, singleUserToken string, isMattermostAuth bool, logger mlog.LoggerIFace, store Store) *Server {
 	return &Server{
-		listeners:        make(map[*websocketSession]bool),
-		listenersByTeam:  make(map[string][]*websocketSession),
-		listenersByBlock: make(map[string][]*websocketSession),
+		listeners:         make(map[*websocketSession]bool),
+		listenersByUserID: make(map[string][]*websocketSession),
+		listenersByTeam:   make(map[string][]*websocketSession),
+		listenersByBlock:  make(map[string][]*websocketSession),
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool {
 				return true
 			},
 		},
-		auth:             auth,
+		auth:             authService,
 		singleUserToken:  singleUserToken,
 		isMattermostAuth: isMattermostAuth,
 		logger:           logger,
@@ -290,6 +292,7 @@ func (ws *Server) addListener(listener *websocketSession) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
 	ws.listeners[listener] = true
+	ws.addListenerToUserIndexLocked(listener)
 }
 
 // removeListener removes a listener and all its subscriptions, if
@@ -310,7 +313,61 @@ func (ws *Server) removeListener(listener *websocketSession) {
 		ws.removeListenerFromBlock(listener, block)
 	}
 
+	// user index
+	ws.removeListenerFromUserIndexLocked(listener)
+
 	delete(ws.listeners, listener)
+}
+
+func (ws *Server) addListenerToUserIndexLocked(listener *websocketSession) {
+	if listener.userID == "" {
+		return
+	}
+
+	ws.listenersByUserID[listener.userID] = append(ws.listenersByUserID[listener.userID], listener)
+}
+
+func (ws *Server) removeListenerFromUserIndexLocked(listener *websocketSession) {
+	userListeners := ws.listenersByUserID[listener.userID]
+	newUserListeners := make([]*websocketSession, 0, len(userListeners))
+	for _, current := range userListeners {
+		if current != listener {
+			newUserListeners = append(newUserListeners, current)
+		}
+	}
+	if len(newUserListeners) == 0 {
+		delete(ws.listenersByUserID, listener.userID)
+		return
+	}
+	ws.listenersByUserID[listener.userID] = newUserListeners
+}
+
+// rebindListenerIdentity moves a reused WebSocket connection to a different
+// authenticated user. Account switching in one tab keeps the underlying
+// connection, but every subscription was authorized for the previous identity
+// and must be removed before the new identity subscribes again.
+func (ws *Server) rebindListenerIdentity(listener *websocketSession, userID string) {
+	previousUserID := listener.userID
+
+	ws.mu.Lock()
+	defer ws.mu.Unlock()
+
+	for _, teamID := range listener.teams {
+		ws.removeListenerFromTeam(listener, teamID)
+	}
+	for _, blockID := range listener.blocks {
+		ws.removeListenerFromBlock(listener, blockID)
+	}
+
+	ws.removeListenerFromUserIndexLocked(listener)
+	listener.userID = userID
+	ws.addListenerToUserIndexLocked(listener)
+
+	ws.logger.Info("Rebound reused WebSocket session to a new user",
+		mlog.String("previousUserID", previousUserID),
+		mlog.String("userID", userID),
+		mlog.Stringer("client", listener.conn.RemoteAddr()),
+	)
 }
 
 // subscribeListenerToTeam safely modifies the listener and the
@@ -438,12 +495,40 @@ func (ws *Server) authenticateListener(wsSession *websocketSession, token string
 		mlog.String("wsSession.userID", wsSession.userID),
 	)
 	if wsSession.isAuthenticated() {
-		// Do not allow multiple auth calls (for security)
-		ws.logger.Debug(
-			"authenticateListener: Ignoring already authenticated session",
-			mlog.String("userID", wsSession.userID),
+		// In Mattermost auth mode the trusted proxy supplies the identity when
+		// the connection is upgraded, so an AUTH command cannot replace it.
+		if ws.isMattermostAuth {
+			ws.logger.Debug(
+				"authenticateListener: Ignoring authentication for Mattermost-authenticated session",
+				mlog.String("userID", wsSession.userID),
+				mlog.Stringer("client", wsSession.conn.RemoteAddr()),
+			)
+			return
+		}
+
+		// A same-tab re-login can send a new session token over the already open
+		// WebSocket. Validate it and rebind the reused connection instead of
+		// leaving its indexes tied to the previous user.
+		userID := ws.getUserIDForToken(token)
+		if userID == "" {
+			wsSession.conn.Close()
+			return
+		}
+		if userID == wsSession.userID {
+			ws.logger.Debug(
+				"authenticateListener: Session already authenticated as the same user",
+				mlog.String("userID", userID),
+				mlog.Stringer("client", wsSession.conn.RemoteAddr()),
+			)
+			return
+		}
+
+		ws.logger.Debug("authenticateListener: Rebinding reused session after account switch",
+			mlog.String("previousUserID", wsSession.userID),
+			mlog.String("userID", userID),
 			mlog.Stringer("client", wsSession.conn.RemoteAddr()),
 		)
+		ws.rebindListenerIdentity(wsSession, userID)
 		return
 	}
 
@@ -454,8 +539,11 @@ func (ws *Server) authenticateListener(wsSession *websocketSession, token string
 		return
 	}
 
-	// Authenticated
+	ws.mu.Lock()
 	wsSession.userID = userID
+	ws.addListenerToUserIndexLocked(wsSession)
+	ws.mu.Unlock()
+
 	ws.logger.Debug("authenticateListener: Authenticated", mlog.String("userID", userID), mlog.Stringer("client", wsSession.conn.RemoteAddr()))
 }
 
