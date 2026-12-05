@@ -8,6 +8,7 @@ import (
 	"github.com/gorilla/mux"
 	"github.com/mattermost/focalboard/server/model"
 	"github.com/mattermost/focalboard/server/services/audit"
+	"github.com/mattermost/focalboard/server/services/exportflow"
 
 	mmModel "github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/mattermost/server/public/shared/mlog"
@@ -82,9 +83,12 @@ func (a *API) handleArchiveExportBoard(w http.ResponseWriter, r *http.Request) {
 		BoardIDs: []string{board.ID},
 	}
 
-	filename := fmt.Sprintf("archive-%s%s", time.Now().Format("2006-01-02"), archiveExtension)
+	// The copied board ID is the rollbackable copy identity. Using it in the
+	// package name keeps same-titled duplicates and consecutive exports from
+	// collapsing into one browser-truncated file name.
+	filename := exportflow.ArchiveFileName(board.Title, board.ID, 0)
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", "attachment; filename="+filename)
+	w.Header().Set("Content-Disposition", exportflow.ContentDisposition(filename))
 	w.Header().Set("Content-Transfer-Encoding", "binary")
 
 	if err := a.app.ExportArchive(w, opts); err != nil {

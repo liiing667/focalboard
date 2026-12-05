@@ -32,6 +32,14 @@ describe('utils', () => {
         })
     })
 
+    describe('sanitizeFilename', () => {
+        test('removes every repeated path and query character', () => {
+            expect(Utils.sanitizeFilename('运营/同名活动?看板/a?b\\c:d*e')).toBe('运营同名活动看板abcde')
+            expect(Utils.sanitizeFilename('a/b?c')).toBe('abc')
+            expect(Utils.sanitizeFilename('普通中文标题')).toBe('普通中文标题')
+        })
+    })
+
     describe('createGuid', () => {
         test('should create 27 char random id for workspace', () => {
             expect(Utils.createGuid(IDType.Workspace)).toMatch(/^w[ybndrfg8ejkmcpqxot1uwisza345h769]{26}$/)

@@ -16,6 +16,7 @@ import {createBoardView} from './blocks/boardView'
 import {createCard} from './blocks/card'
 import {createCommentBlock} from './blocks/commentBlock'
 import {IAppWindow} from './types'
+import {sanitizeFileName} from './exportIdentity'
 import {ChangeHandlerType, WSMessage} from './wsclient'
 import {BoardCategoryWebsocketData, Category} from './store/sidebar'
 import {UserSettings} from './userSettings'
@@ -459,13 +460,7 @@ class Utils {
     // File names
 
     static sanitizeFilename(filename: string): string {
-        // TODO: Use an industrial-strength sanitizer
-        let sanitizedFilename = filename
-        const illegalCharacters = ['\\', '/', '?', ':', '<', '>', '*', '|', '"', '.']
-        illegalCharacters.forEach((character) => {
-            sanitizedFilename = sanitizedFilename.replace(character, '')
-        })
-        return sanitizedFilename
+        return sanitizeFileName(filename)
     }
 
     // File picker
