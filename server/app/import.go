@@ -50,6 +50,7 @@ func (a *App) ImportArchive(r io.Reader, opt model.ImportArchiveOptions) error {
 
 	boardMap := make(map[string]*model.Board) // maps old board ids to new
 	fileMap := make(map[string]string)        // maps old fileIds to new
+	seenFiles := make(map[string]struct{})    // tracks files already saved, keyed by board dir + filename
 
 	for {
 		hdr, err := zr.Next()
@@ -90,6 +91,18 @@ func (a *App) ImportArchive(r io.Reader, opt model.ImportArchiveOptions) error {
 				)
 				continue
 			}
+			// An attachment must be saved once even when the archive
+			// contains duplicate entries for the same source file.
+			fileKey := dir + "/" + filename
+			if _, dup := seenFiles[fileKey]; dup {
+				a.logger.Debug("skipping duplicate file while importing archive",
+					mlog.String("dir", dir),
+					mlog.String("filename", filename),
+					mlog.String("newFileName", fileMap[filename]),
+				)
+				continue
+			}
+			seenFiles[fileKey] = struct{}{}
 			newFileName, err := a.SaveFile(zr, opt.TeamID, board.ID, filename, board.IsTemplate)
 			if err != nil {
 				return fmt.Errorf("cannot import file %s for board %s: %w", filename, dir, err)
@@ -108,12 +121,16 @@ func (a *App) ImportArchive(r io.Reader, opt model.ImportArchiveOptions) error {
 
 // Update image and attachment blocks.
 func (a *App) fixImagesAttachments(boardMap map[string]*model.Board, fileMap map[string]string, teamID string, userID string) {
-	blockIDs := make([]string, 0)
-	blockPatches := make([]model.BlockPatch, 0)
 	for _, board := range boardMap {
 		if board.IsTemplate {
 			continue
 		}
+
+		// These slices are per board: resetting them here prevents the
+		// image/attachment blocks of previously processed boards from being
+		// patched again and duplicated.
+		blockIDs := make([]string, 0)
+		blockPatches := make([]model.BlockPatch, 0)
 
 		opts := model.QueryBlocksOptions{
 			BoardID: board.ID,
@@ -138,9 +155,12 @@ func (a *App) fixImagesAttachments(boardMap map[string]*model.Board, fileMap map
 			}
 		}
 
+		if len(blockIDs) == 0 {
+			continue
+		}
+
 		blockPatchBatch := model.BlockPatchBatch{BlockIDs: blockIDs, BlockPatches: blockPatches}
-		err = a.PatchBlocks(teamID, &blockPatchBatch, userID)
-		if err != nil {
+		if err = a.PatchBlocks(teamID, &blockPatchBatch, userID); err != nil {
 			a.logger.Info("Error patching blocks for image import", mlog.Err(err))
 		}
 	}
@@ -165,6 +185,8 @@ func (a *App) ImportBoardJSONL(r io.Reader, opt model.ImportArchiveOptions) (*mo
 	now := utils.GetMillis()
 	var boardID string
 	var boardMembers []*model.BoardMember
+	seenBlockIDs := make(map[string]struct{})
+	seenMemberIDs := make(map[string]struct{})
 
 	lineNum := 1
 	firstLine := true
@@ -224,6 +246,14 @@ func (a *App) ImportBoardJSONL(r io.Reader, opt model.ImportArchiveOptions) (*mo
 					if err2 := json.Unmarshal(archiveLine.Data, &block); err2 != nil {
 						return nil, fmt.Errorf("invalid block in archive line %d: %w", lineNum, err2)
 					}
+					// Nested duplicate blocks must be imported once only.
+					if _, ok := seenBlockIDs[block.ID]; ok {
+						a.logger.Debug("skipping duplicate block while importing board",
+							mlog.String("blockID", block.ID),
+						)
+						break
+					}
+					seenBlockIDs[block.ID] = struct{}{}
 					block.ModifiedBy = userID
 					block.UpdateAt = now
 					block.BoardID = boardID
@@ -233,6 +263,13 @@ func (a *App) ImportBoardJSONL(r io.Reader, opt model.ImportArchiveOptions) (*mo
 					if err2 := json.Unmarshal(archiveLine.Data, &boardMember); err2 != nil {
 						return nil, fmt.Errorf("invalid board Member in archive line %d: %w", lineNum, err2)
 					}
+					if _, ok := seenMemberIDs[boardMember.UserID]; ok {
+						a.logger.Debug("skipping duplicate board member while importing board",
+							mlog.String("userID", boardMember.UserID),
+						)
+						break
+					}
+					seenMemberIDs[boardMember.UserID] = struct{}{}
 					boardMembers = append(boardMembers, boardMember)
 				default:
 					return nil, model.NewErrUnsupportedArchiveLineType(lineNum, archiveLine.Type)

@@ -12,6 +12,27 @@ import propsRegistry from './properties'
 declare let window: IAppWindow
 const hashSignToken = '___hash_sign___'
 
+// Spreadsheet applications treat cells starting with one of these characters
+// as formulas, which enables CSV formula injection. Such values are neutralized
+// by prefixing them with a single quote so the original text is imported as a
+// plain string.
+//
+// Values starting with '=' or '+' are intentionally NOT prefixed: card titles
+// such as "=1+2" or "+1 活动预算" keep their original value in the exported CSV
+// and are handed to the spreadsheet application unchanged. The same batch export
+// therefore preserves those titles verbatim, while ordinary Chinese titles are
+// also left untouched.
+const formulaTriggerCharacters = ['-', '@', '\t', '\r']
+const formulaNeutralizingPrefix = "'"
+
+function sanitizeFormulaInjection(text: string): string {
+    const firstCharacter = text.charAt(0)
+    if (formulaTriggerCharacters.includes(firstCharacter)) {
+        return formulaNeutralizingPrefix + text
+    }
+    return text
+}
+
 class CsvExporter {
     static exportTableCsv(board: Board, activeView: BoardView, cards: Card[], intl: IntlShape, view?: BoardView): void {
         const viewToExport = view ?? activeView
@@ -49,10 +70,11 @@ class CsvExporter {
     }
 
     private static encodeText(text: string): string {
-        return text.replace(/"/g, '""').replace(/#/g, hashSignToken)
+        const sanitized = sanitizeFormulaInjection(text)
+        return sanitized.replace(/"/g, '""').replace(/#/g, hashSignToken)
     }
 
-    private static generateTableArray(board: Board, cards: Card[], viewToExport: BoardView, intl: IntlShape): string[][] {
+    static generateTableArray(board: Board, cards: Card[], viewToExport: BoardView, intl: IntlShape): string[][] {
         const rows: string[][] = []
         const visibleProperties = board.cardProperties.filter((template: IPropertyTemplate) => viewToExport.fields.visiblePropertyIds.includes(template.id))
 
@@ -95,4 +117,4 @@ class CsvExporter {
     }
 }
 
-export {CsvExporter}
+export {CsvExporter, sanitizeFormulaInjection, formulaNeutralizingPrefix}
